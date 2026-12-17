@@ -4,12 +4,16 @@ import { decide } from "./gatekeeper.js";
 
 // One unattended pass. Idempotent task ids come from the issue key, so
 // resuming after a crash skips everything already in the checkpoint.
-export function runPass({ issues, sources, checkpoint, verify }) {
+// Every outcome is written to the event log before the next task, so
+// the log and the checkpoint never disagree about finished work.
+export function runPass({ issues, sources, checkpoint, verify, log }) {
   const ranked = autoEligible(rankIssues(issues));
+  log?.event("pass-start", { issues: issues.length, eligible: ranked.length });
   const outcomes = [];
   for (const issue of ranked) {
     const id = `fix:${issue.key}`;
     if (checkpoint.isDone(id)) {
+      log?.event("task-skip", { id, reason: "already in checkpoint" });
       outcomes.push({ id, skipped: true });
       continue;
     }
@@ -26,7 +30,9 @@ export function runPass({ issues, sources, checkpoint, verify }) {
       result = `handed to Tirion: ${issue.rule} on ${issue.component} (${error.message})`;
     }
     checkpoint.complete(id, result);
+    log?.event("task-done", { id, result });
     outcomes.push({ id, result });
   }
+  log?.event("pass-end", { outcomes: outcomes.length });
   return outcomes;
 }

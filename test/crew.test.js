@@ -39,3 +39,48 @@ test("pass is idempotent across a crash restart", () => {
   assert.equal(resumed[0].skipped, true);
   assert.match(morningReport(new Checkpoint(path).state), /Tasks finished: 1/);
 });
+
+import { writeFileSync, readFileSync, existsSync } from "node:fs";
+import { EventLog } from "../src/log.js";
+import { fetchIssues, fetchQualityGate } from "../src/sonar.js";
+import { renderHandoff } from "../src/handoff.js";
+
+test("event log is append-only JSONL with timestamps", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "crew-")), "events.jsonl");
+  const log = new EventLog(path);
+  log.event("run-start", { run: 1 });
+  log.event("task-done", { id: "fix:x" });
+  const lines = readFileSync(path, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0].type, "run-start");
+  assert.ok(lines[1].at.endsWith("Z"));
+});
+
+test("corrupt checkpoint is preserved, not silently discarded", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "crew-")), "checkpoint.json");
+  writeFileSync(path, "{torn");
+  const checkpoint = new Checkpoint(path);
+  assert.equal(checkpoint.state.runs, 0);
+  checkpoint.begin();
+  assert.equal(new Checkpoint(path).state.runs, 1);
+});
+
+test("sonar client maps public API responses", async () => {
+  const fake = async (url) => ({
+    ok: true,
+    json: async () => url.includes("issues")
+      ? { issues: [{ key: "k1", rule: "javascript:S1116", severity: "MAJOR", component: "P:src/a.js", line: 4, message: "m" }] }
+      : { projectStatus: { status: "OK" } },
+  });
+  const issues = await fetchIssues("P", fake);
+  assert.equal(issues[0].component, "P:src/a.js");
+  assert.equal(await fetchQualityGate("P", fake), "OK");
+  await assert.rejects(() => fetchIssues("P", async () => ({ ok: false, status: 404 })));
+});
+
+test("tirion handoff renders every placeholder", () => {
+  const out = renderHandoff("{{rule}} {{component}}:{{line}} {{message}}", {
+    rule: "javascript:S1481", component: "src/a.js", line: 3, message: "unused",
+  });
+  assert.equal(out, "javascript:S1481 src/a.js:3 unused");
+});

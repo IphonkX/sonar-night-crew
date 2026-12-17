@@ -1,11 +1,112 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Checkpoint } from "./checkpoint.js";
+import { runPass } from "./crew.js";
+import { EventLog } from "./log.js";
 import { morningReport } from "./reporter.js";
+import { fetchIssues, fetchQualityGate } from "./sonar.js";
 
-const checkpoint = new Checkpoint(new URL("../runs/checkpoint.json", import.meta.url).pathname);
-if (process.argv[2] === "report") {
-  process.stdout.write(morningReport(checkpoint.state));
-} else {
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const PROJECT_KEY = process.env.SONAR_PROJECT_KEY ?? "IphonkX_sonar-night-crew";
+const args = process.argv.slice(2);
+const flag = (name, fallback) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : fallback;
+};
+
+function testsPass() {
+  const run = spawnSync(process.execPath, ["--test"], { cwd: root, encoding: "utf8" });
+  return run.status === 0;
+}
+
+async function realPass({ apply }) {
+  const checkpoint = new Checkpoint(join(root, "runs/checkpoint.json"));
+  const log = new EventLog(join(root, "runs/events.jsonl"));
   const run = checkpoint.begin();
-  console.log(`sonar-night-crew run ${run} started ${checkpoint.state.startedAt}`);
-  console.log("Configure Omega + Tirion with a Gemini key, then run a pass. See README.");
+  log.event("run-start", { run, mode: apply ? "apply" : "dry-run", projectKey: PROJECT_KEY });
+  const [issues, qualityGate] = await Promise.all([
+    fetchIssues(PROJECT_KEY),
+    fetchQualityGate(PROJECT_KEY),
+  ]);
+  const sources = {};
+  for (const issue of issues) {
+    const rel = issue.component.replace(`${PROJECT_KEY}:`, "");
+    const path = join(root, rel);
+    if (existsSync(path)) sources[issue.component] = readFileSync(path, "utf8");
+  }
+  const passed = testsPass();
+  log.event("verify", { testsPassed: passed, qualityGate });
+  const before = { ...sources };
+  const outcomes = runPass({
+    issues,
+    sources,
+    checkpoint,
+    log,
+    verify: () => ({ testsPassed: passed, qualityGate }),
+  });
+  if (apply) {
+    for (const [component, source] of Object.entries(sources)) {
+      if (source !== before[component]) {
+        const rel = component.replace(`${PROJECT_KEY}:`, "");
+        writeFileSync(join(root, rel), source);
+        log.event("file-written", { component });
+      }
+    }
+  }
+  log.event("run-end", { run, outcomes: outcomes.length });
+  console.log(`run ${run}: ${issues.length} issues, gate ${qualityGate}, tests ${passed ? "pass" : "fail"}, ${outcomes.length} outcomes (${apply ? "apply" : "dry-run"})`);
+}
+
+// Labelled sample pass for the demo video: same code path as a real
+// pass, sample issues, separate checkpoint and log. Never mixed into
+// the real unattended run log.
+function demoPass() {
+  const checkpoint = new Checkpoint(join(root, "runs/demo-checkpoint.json"));
+  const log = new EventLog(join(root, "runs/demo-events.jsonl"));
+  checkpoint.begin();
+  log.event("run-start", { mode: "demo-sample" });
+  const issues = [
+    { key: "sample-1", rule: "javascript:S1116", severity: "MAJOR", component: "src/sample.js", line: 2, message: "Remove this empty statement." },
+    { key: "sample-2", rule: "javascript:S1481", severity: "MINOR", component: "src/sample.js", line: 3, message: "Remove the unused variable." },
+  ];
+  const sources = { "src/sample.js": "go();\n;\nconst unused = 1;\n" };
+  const outcomes = runPass({
+    issues,
+    sources,
+    checkpoint,
+    log,
+    verify: () => ({ testsPassed: true, qualityGate: "OK" }),
+  });
+  log.event("run-end", { mode: "demo-sample", outcomes: outcomes.length });
+  for (const outcome of outcomes) console.log(outcome.skipped ? `${outcome.id} skipped (checkpoint)` : `${outcome.id} ${outcome.result}`);
+  console.log(morningReport(checkpoint.state));
+}
+
+const command = args[0] ?? "once";
+if (command === "report") {
+  const checkpoint = new Checkpoint(join(root, "runs/checkpoint.json"));
+  process.stdout.write(morningReport(checkpoint.state));
+} else if (command === "demo") {
+  demoPass();
+} else if (command === "loop") {
+  const hours = Number(flag("hours", "6"));
+  const intervalMin = Number(flag("interval-min", "30"));
+  const apply = args.includes("--apply");
+  const deadline = Date.now() + hours * 3600_000;
+  console.log(`unattended loop: ${hours}h, pass every ${intervalMin} min, ${apply ? "apply" : "dry-run"}. Ctrl-C or pull the plug; restart resumes from checkpoint.`);
+  for (;;) {
+    try {
+      await realPass({ apply });
+    } catch (error) {
+      const log = new EventLog(join(root, "runs/events.jsonl"));
+      log.event("pass-error", { message: error.message });
+      console.error(`pass failed, will retry next interval: ${error.message}`);
+    }
+    if (Date.now() + intervalMin * 60_000 > deadline) break;
+    await new Promise((resolve) => setTimeout(resolve, intervalMin * 60_000));
+  }
+} else {
+  await realPass({ apply: args.includes("--apply") });
 }

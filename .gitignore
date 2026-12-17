@@ -1,1 +1,4 @@
-node_modules/\nruns/checkpoint.json\n.env\n
+node_modules/
+runs/
+coverage/
+.env

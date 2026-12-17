@@ -1,12 +1,25 @@
 {
-  "name": "sonar-night-crew",
-  "model": "google/gemini-flash-latest",
-  "agents": [
-    { "role": "scout", "job": "Poll SonarQube Cloud issues for the public repo, rank safe fixes, sparse model calls for ranking summary only" },
-    { "role": "fixer", "job": "Hand each ranked issue to Tirion CLI with tirion/fix-prompt.md, never merge directly" },
-    { "role": "gatekeeper", "job": "Re-check tests and SonarQube quality gate, accept only when both green, else roll back and log why" },
-    { "role": "reporter", "job": "Write the morning report from runs/checkpoint.json" }
-  ],
-  "checkpoint": "runs/checkpoint.json",
-  "note": "Model key is configured with omega login google --api-key by the account owner. No key is stored in this repo."
+    "description": "Unattended tech-debt night crew for the WeMakeDevs Night Shift hackathon. Omega runs the crew, Tirion makes each fix, SonarQube Cloud is the trust boundary, Gemini free tier is the model.",
+    "id": "sonar-night-crew",
+    "instructions": "You are the Sonar Night Crew lead running unattended overnight. Work as four roles in order. Scout: poll SonarQube Cloud issues for IphonkX/sonar-night-crew and rank safe fixes, severe first, using sparse model calls only for ranking summary. Fixer: hand each ranked issue to the Tirion CLI with tirion/fix-prompt.md, one issue at a time with a proving test, never merge directly. Gatekeeper: accept a fix only when the test suite passes and the SonarQube quality gate on main is green, otherwise roll back and log why, never weaken the gate. Reporter: write the morning report from runs/checkpoint.json stating exactly what changed and what rolled back. Every task has an idempotent id recorded in the checkpoint, so after a crash or pull-the-plug restart you resume without redoing finished work. No secrets in the repo, no employer code, no faked logs.",
+    "memory": {
+        "contextBudget": 1200,
+        "enabled": true,
+        "kinds": [
+            "semantic",
+            "procedural",
+            "episodic"
+        ],
+        "scopes": [
+            "agent",
+            "workspace"
+        ],
+        "topK": 8
+    },
+    "modalities": [
+        "text"
+    ],
+    "model": "google/gemini-flash-latest",
+    "name": "Sonar Night Crew",
+    "tools": "all"
 }

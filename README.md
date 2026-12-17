@@ -26,11 +26,11 @@ checkpoint without redoing finished work.
 ## Run
 
 ```sh
-npm test          # 8 tests, zero dependencies
+npm test          # 10 tests, zero dependencies
 npm run coverage  # lcov for SonarQube Cloud
 npm run demo      # labelled sample pass, separate checkpoint and log
 npm run crew      # one real pass, dry-run (add -- --apply to write fixes)
-npm run loop      # unattended 6-hour loop, pass every 30 minutes
+npm run loop      # unattended 6-hour loop, pass every 30 minutes plus a final pass at the 6-hour mark
 npm run report    # morning report from the checkpoint
 ```
 
@@ -41,7 +41,9 @@ as a rendered prompt, and appends timestamped events to
 `runs/events.jsonl`. The checkpoint write is atomic, so killing the
 loop mid-pass and restarting resumes without redoing finished tasks,
 which `npm run demo` shows twice in a row: the second run skips both
-sample tasks.
+sample tasks. The morning report summarises accepted, rolled-back,
+and Tirion-handed work, the unattended span, and what still needs a
+human, so nobody has to read the raw log at breakfast.
 
 Configure the model with `omega login google --api-key` and Tirion
 with its Google provider. No key is stored in this repository.

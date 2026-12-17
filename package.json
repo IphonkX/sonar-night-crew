@@ -1,6 +1,6 @@
 {
   "name": "sonar-night-crew",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Unattended tech-debt night crew: Omega agents scout SonarQube issues, Tirion fixes, gatekeeper verifies",
   "type": "module",
   "license": "MIT",

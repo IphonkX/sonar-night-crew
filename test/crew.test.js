@@ -84,3 +84,30 @@ test("tirion handoff renders every placeholder", () => {
   });
   assert.equal(out, "javascript:S1481 src/a.js:3 unused");
 });
+
+import { passTimes, sleepUntilNextPass } from "../src/schedule.js";
+
+test("loop schedule spans the full 6 hours including a deadline pass", () => {
+  const start = Date.parse("2026-12-20T00:00:00Z");
+  const times = passTimes(start, 6, 30);
+  assert.equal(times.length, 13);
+  assert.equal(times[0], start);
+  assert.equal(times[times.length - 1] - start, 6 * 3600_000);
+  assert.equal(sleepUntilNextPass(start + 5.5 * 3600_000 + 1, start, 6, 30), 30 * 60_000 - 1);
+  assert.equal(sleepUntilNextPass(start + 6 * 3600_000, start, 6, 30), null);
+});
+
+test("morning report summarises outcomes and unattended span", () => {
+  const report = morningReport({
+    runs: 13,
+    startedAt: "2026-12-20T00:00:00.000Z",
+    done: {
+      "fix:a": { at: "2026-12-20T00:01:00.000Z", result: "accepted empty-statement on src/a.js" },
+      "fix:b": { at: "2026-12-20T03:00:00.000Z", result: "rolled back unused-variable on src/b.js: quality gate ERROR" },
+      "fix:c": { at: "2026-12-20T06:00:00.000Z", result: "handed to Tirion: javascript:S1481 on src/c.js (no safe fix)" },
+    },
+  });
+  assert.match(report, /Accepted: 1\. Rolled back: 1\. Handed to Tirion: 1\./);
+  assert.match(report, /\(6\.00 hours\)/);
+  assert.match(report, /Needs a human/);
+});

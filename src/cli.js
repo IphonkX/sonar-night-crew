@@ -6,6 +6,7 @@ import { Checkpoint } from "./checkpoint.js";
 import { runPass } from "./crew.js";
 import { EventLog } from "./log.js";
 import { morningReport } from "./reporter.js";
+import { sleepUntilNextPass } from "./schedule.js";
 import { fetchIssues, fetchQualityGate } from "./sonar.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -94,7 +95,7 @@ if (command === "report") {
   const hours = Number(flag("hours", "6"));
   const intervalMin = Number(flag("interval-min", "30"));
   const apply = args.includes("--apply");
-  const deadline = Date.now() + hours * 3600_000;
+  const startMs = Date.now();
   console.log(`unattended loop: ${hours}h, pass every ${intervalMin} min, ${apply ? "apply" : "dry-run"}. Ctrl-C or pull the plug; restart resumes from checkpoint.`);
   for (;;) {
     try {
@@ -104,9 +105,14 @@ if (command === "report") {
       log.event("pass-error", { message: error.message });
       console.error(`pass failed, will retry next interval: ${error.message}`);
     }
-    if (Date.now() + intervalMin * 60_000 > deadline) break;
-    await new Promise((resolve) => setTimeout(resolve, intervalMin * 60_000));
+    // Sleep to the next scheduled pass, including a final pass at the
+    // deadline, so the log spans the full requested hours.
+    const sleepMs = sleepUntilNextPass(Date.now(), startMs, hours, intervalMin);
+    if (sleepMs === null) break;
+    await new Promise((resolve) => setTimeout(resolve, sleepMs));
   }
+  const log = new EventLog(join(root, "runs/events.jsonl"));
+  log.event("loop-end", { hours, intervalMin });
 } else {
   await realPass({ apply: args.includes("--apply") });
 }

@@ -1,0 +1,42 @@
+# Sonar Night Crew
+
+An unattended tech-debt night crew built for the WeMakeDevs Night
+Shift hackathon (17 to 24 December 2026). While the team sleeps,
+Omega agents scout SonarQube Cloud issues, hand fixes to Tirion, and
+merge nothing until tests and the SonarQube quality gate are both
+green. The morning report says exactly what changed and what rolled
+back, and a crash or pull-the-plug restart resumes from the
+checkpoint without redoing finished work.
+
+## How the tools work together
+
+- Omega runs the crew: scout, fixer, gatekeeper, reporter
+  (`omega/night-crew.json`). Model calls stay sparse, a few per hour
+  for ranking and summary, so a free Gemini tier survives the night.
+- Tirion is the coding agent that makes each fix
+  (`tirion/fix-prompt.md`), one SonarQube issue at a time, with a
+  proving test.
+- SonarQube Cloud is the trust boundary. The gatekeeper accepts a
+  fix only when the test suite passes and the quality gate on main
+  is green, otherwise it rolls back and logs why.
+- The deterministic core in `src/` (ranking, safe-fix catalogue,
+  gatekeeper decision, checkpoint, morning report) runs with zero
+  dependencies and is covered by `node --test`.
+
+## Run
+
+```sh
+npm test
+npm run crew
+npm run report
+```
+
+Configure the model with `omega login google --api-key` and Tirion
+with its Google provider. No key is stored in this repository.
+
+## AI tools disclosure
+
+Built during the hackathon window with Tirion, Omega, Gemini
+(free tier), and the Muse assistant. Planning was done before the
+window opened, code, agents, and the SonarQube project inside it,
+per the event rules.

@@ -1,0 +1,12 @@
+{
+  "name": "sonar-night-crew",
+  "model": "google/gemini-flash-latest",
+  "agents": [
+    { "role": "scout", "job": "Poll SonarQube Cloud issues for the public repo, rank safe fixes, sparse model calls for ranking summary only" },
+    { "role": "fixer", "job": "Hand each ranked issue to Tirion CLI with tirion/fix-prompt.md, never merge directly" },
+    { "role": "gatekeeper", "job": "Re-check tests and SonarQube quality gate, accept only when both green, else roll back and log why" },
+    { "role": "reporter", "job": "Write the morning report from runs/checkpoint.json" }
+  ],
+  "checkpoint": "runs/checkpoint.json",
+  "note": "Model key is configured with omega login google --api-key by the account owner. No key is stored in this repo."
+}

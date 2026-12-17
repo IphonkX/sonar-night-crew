@@ -48,11 +48,28 @@ async function realPass({ apply }) {
     verify: () => ({ testsPassed: passed, qualityGate }),
   });
   if (apply) {
+    const written = [];
     for (const [component, source] of Object.entries(sources)) {
       if (source !== before[component]) {
         const rel = component.replace(`${PROJECT_KEY}:`, "");
         writeFileSync(join(root, rel), source);
+        written.push(component);
         log.event("file-written", { component });
+      }
+    }
+    // The gatekeeper decision above uses the pre-fix test run, so
+    // prove the written tree still passes. On failure restore every
+    // original file, never leave a broken fix on disk overnight.
+    if (written.length > 0) {
+      const afterPassed = testsPass();
+      log.event("verify-after-write", { testsPassed: afterPassed, files: written.length });
+      if (!afterPassed) {
+        for (const component of written) {
+          const rel = component.replace(`${PROJECT_KEY}:`, "");
+          writeFileSync(join(root, rel), before[component]);
+          log.event("rollback", { component, reason: "tests failed after write" });
+        }
+        console.error("tests failed after write, all fixes rolled back");
       }
     }
   }

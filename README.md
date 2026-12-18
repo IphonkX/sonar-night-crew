@@ -26,7 +26,8 @@ checkpoint without redoing finished work.
 ## Run
 
 ```sh
-npm test          # 10 tests, zero dependencies
+npm run preflight # readiness check, credential presence only, never values
+npm test          # 11 tests, zero dependencies
 npm run coverage  # lcov for SonarQube Cloud
 npm run demo      # labelled sample pass, separate checkpoint and log
 npm run crew      # one real pass, dry-run (add -- --apply to write fixes)

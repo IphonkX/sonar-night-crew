@@ -6,6 +6,7 @@ import { Checkpoint } from "./checkpoint.js";
 import { runPass } from "./crew.js";
 import { EventLog } from "./log.js";
 import { morningReport } from "./reporter.js";
+import { preflight, renderPreflight } from "./preflight.js";
 import { sleepUntilNextPass } from "./schedule.js";
 import { fetchIssues, fetchQualityGate } from "./sonar.js";
 
@@ -103,7 +104,11 @@ function demoPass() {
 }
 
 const command = args[0] ?? "once";
-if (command === "report") {
+if (command === "preflight") {
+  const result = preflight({ root });
+  process.stdout.write(renderPreflight(result));
+  if (!result.ready) process.exitCode = 1;
+} else if (command === "report") {
   const checkpoint = new Checkpoint(join(root, "runs/checkpoint.json"));
   process.stdout.write(morningReport(checkpoint.state));
 } else if (command === "demo") {

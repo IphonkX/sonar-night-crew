@@ -111,3 +111,16 @@ test("morning report summarises outcomes and unattended span", () => {
   assert.match(report, /\(6\.00 hours\)/);
   assert.match(report, /Needs a human/);
 });
+
+import { preflight, renderPreflight } from "../src/preflight.js";
+
+test("preflight reports presence only, never a secret value", () => {
+  const root = mkdtempSync(join(tmpdir(), "crew-pre-"));
+  const missing = preflight({ root, env: {}, nodeVersion: "22.18.0" });
+  assert.equal(missing.ready, false);
+  assert.match(renderPreflight(missing), /MISS gemini-key/);
+  const secret = "should-never-appear";
+  const present = preflight({ root, env: { GEMINI_API_KEY: secret }, nodeVersion: "22.18.0" });
+  assert.ok(!renderPreflight(present).includes(secret));
+  assert.match(renderPreflight(present), /OK   gemini-key/);
+});
